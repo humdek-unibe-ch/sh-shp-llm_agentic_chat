@@ -7,21 +7,26 @@
  * AG-UI event normalisation layer (legacy backend → strict AG-UI shape).
  *
  * The upstream FoResTCHAT backend speaks an AG-UI-flavoured wire protocol
- * with a few inherited quirks:
+ * with a few inherited quirks (and a recent format migration):
  *
  *   - Identifier fields mix snake_case and camelCase
  *     (`message_id` ↔ `messageId`, `author_name` ↔ `authorName`,
  *      `source_executor_id` ↔ `sourceExecutorId`, …).
- *   - Human-in-the-loop pauses are signalled by attaching an `interrupt`
- *     array directly to the terminal `RUN_FINISHED` event instead of the
- *     spec-compliant `RUN_FINISHED.outcome` envelope.
- *   - Interrupt payloads themselves are bespoke `handoff_input` blobs
- *     (`{ value: { agent_response, source_executor_id, … } }`) without
- *     normalised `message` / `responseSchema` fields.
+ *   - Human-in-the-loop pauses used to be signalled by a top-level
+ *     `RUN_FINISHED.interrupt[]` array. Newer agent-framework-ag-ui
+ *     builds (1.8+ / ag-ui-protocol 0.1.22+) emit the spec-compliant
+ *     `RUN_FINISHED.outcome = { type: "interrupt", interrupts: [...] }`
+ *     envelope instead. Both shapes must be accepted.
+ *   - Interrupt payloads themselves are either legacy
+ *     `{ id, value: { agent_response, source_executor_id, … } }` blobs
+ *     or the newer
+ *     `{ id, reason, responseSchema, metadata.agent_framework.data }`
+ *     shape. The latter is coerced back to `{ id, value }` before the
+ *     shared interrupt normaliser runs.
  *
- * The plugin is the compatibility bridge: the backend keeps its legacy
- * format, but every event leaving this normaliser is camelCase-only and
- * follows the strict AG-UI shape so the React chat can be written
+ * The plugin is the compatibility bridge: the backend can speak either
+ * wire format, but every event leaving this normaliser is camelCase-only
+ * and follows the strict AG-UI shape so the React chat can be written
  * against a stable model.
  *
  * Each normalised event additionally carries the original payload under
@@ -179,7 +184,7 @@ class AgenticChatEventNormalizer
     }
 
     /**
-     * Rewrite the legacy `RUN_FINISHED.interrupt(s)` array into the
+     * Rewrite backend `RUN_FINISHED` interrupt signalling into the
      * strict-AG-UI `outcome` envelope:
      *
      *     {
@@ -192,6 +197,10 @@ class AgenticChatEventNormalizer
      *       interrupts: [ ... ]   // kept as a top-level alias for back-compat
      *     }
      *
+     * Accepts, in priority order:
+     *   1. New  : `outcome.interrupts` (agent-framework-ag-ui 1.8+)
+     *   2. Legacy: top-level `interrupt` / `interrupts`
+     *
      * @param array $normalised Camel-cased event being built.
      * @param array $original   Original backend event.
      * @param array $slotMap    Backend slot → persona key.
@@ -199,14 +208,17 @@ class AgenticChatEventNormalizer
      */
     private function normalizeRunFinished(array $normalised, array $original, array $slotMap)
     {
-        $rawInterrupts = $original['interrupt'] ?? $original['interrupts'] ?? null;
+        $rawInterrupts = $this->extractRawRunFinishedInterrupts($original);
         $list = [];
         if (is_array($rawInterrupts)) {
             foreach ($rawInterrupts as $item) {
                 if (!is_array($item)) {
                     continue;
                 }
-                $list[] = $this->normalizeInterrupt($item, $slotMap);
+                $list[] = $this->normalizeInterrupt(
+                    $this->coerceInterruptEnvelope($item),
+                    $slotMap
+                );
             }
         }
 
@@ -230,8 +242,82 @@ class AgenticChatEventNormalizer
     }
 
     /**
-     * Normalise a single legacy interrupt envelope (`{ id, value: ... }`)
-     * into the strict shape used by the React chat:
+     * Pull the interrupt list off a RUN_FINISHED event in either the
+     * new outcome envelope or the legacy top-level array shape.
+     *
+     * Mirrors the demo frontend's `parseRunFinishedInterrupts` source
+     * selection: `outcome.interrupts ?? interrupt ?? interrupts`.
+     *
+     * @param array $event Original backend RUN_FINISHED event.
+     * @return array|null
+     */
+    private function extractRawRunFinishedInterrupts(array $event)
+    {
+        if (isset($event['outcome']) && is_array($event['outcome'])
+            && isset($event['outcome']['interrupts'])
+            && is_array($event['outcome']['interrupts'])
+        ) {
+            return $event['outcome']['interrupts'];
+        }
+        if (isset($event['interrupt']) && is_array($event['interrupt'])) {
+            return $event['interrupt'];
+        }
+        if (isset($event['interrupts']) && is_array($event['interrupts'])) {
+            return $event['interrupts'];
+        }
+        return null;
+    }
+
+    /**
+     * Coerce a new-style outcome interrupt
+     * (`{ id, reason, responseSchema, metadata.agent_framework… }`) into
+     * the legacy `{ id, value }` envelope that `normalizeInterrupt`
+     * already understands. Legacy envelopes pass through unchanged.
+     *
+     * @param array $interrupt Raw interrupt item from either wire format.
+     * @return array
+     */
+    private function coerceInterruptEnvelope(array $interrupt)
+    {
+        if (array_key_exists('value', $interrupt)) {
+            return $interrupt;
+        }
+
+        $fw = null;
+        if (isset($interrupt['metadata']) && is_array($interrupt['metadata'])) {
+            $meta = $interrupt['metadata'];
+            if (isset($meta['agent_framework']) && is_array($meta['agent_framework'])) {
+                $fw = $meta['agent_framework'];
+            } elseif (isset($meta['agentFramework']) && is_array($meta['agentFramework'])) {
+                $fw = $meta['agentFramework'];
+            }
+        }
+        if (!is_array($fw)) {
+            return $interrupt;
+        }
+
+        $value = [];
+        if (isset($fw['data']) && is_array($fw['data'])) {
+            $value = $fw['data'];
+        }
+        if (isset($fw['source_executor_id']) && !isset($value['source_executor_id']) && !isset($value['sourceExecutorId'])) {
+            $value['source_executor_id'] = $fw['source_executor_id'];
+        } elseif (isset($fw['sourceExecutorId']) && !isset($value['source_executor_id']) && !isset($value['sourceExecutorId'])) {
+            $value['source_executor_id'] = $fw['sourceExecutorId'];
+        }
+        if (isset($fw['request_type']) && !isset($value['request_type']) && !isset($value['requestType'])) {
+            $value['request_type'] = $fw['request_type'];
+        } elseif (isset($fw['requestType']) && !isset($value['request_type']) && !isset($value['requestType'])) {
+            $value['request_type'] = $fw['requestType'];
+        }
+
+        $interrupt['value'] = $value;
+        return $interrupt;
+    }
+
+    /**
+     * Normalise a single interrupt envelope (`{ id, value: ... }` after
+     * coercion) into the strict shape used by the React chat:
      *
      *     {
      *       interruptId, reason?, message?, responseSchema?,
@@ -239,18 +325,31 @@ class AgenticChatEventNormalizer
      *       authorName?, rawLegacy
      *     }
      *
-     * @param array $interrupt Raw backend interrupt.
+     * @param array $interrupt Raw backend interrupt (legacy or coerced).
      * @param array $slotMap   Backend slot → persona key.
      * @return array
      */
     public function normalizeInterrupt(array $interrupt, array $slotMap = [])
     {
         $id = isset($interrupt['id']) ? (string) $interrupt['id'] : '';
+        // Newer envelopes also use interruptId; accept both.
+        if ($id === '' && isset($interrupt['interruptId'])) {
+            $id = (string) $interrupt['interruptId'];
+        }
         $value = $interrupt['value'] ?? null;
 
-        $reason = null;
+        // Prefer top-level fields from the new outcome.interrupts shape
+        // when present; fall back to digging them out of `value` below.
+        $reason = isset($interrupt['reason']) && is_string($interrupt['reason'])
+            ? (string) $interrupt['reason']
+            : null;
         $message = null;
-        $responseSchema = null;
+        $responseSchema = $interrupt['responseSchema']
+            ?? $interrupt['response_schema']
+            ?? null;
+        if ($responseSchema !== null && !is_array($responseSchema) && !is_string($responseSchema)) {
+            $responseSchema = null;
+        }
         $sourceExecutorId = null;
         $authorName = null;
         $metadata = is_array($value) ? $value : null;
@@ -258,12 +357,15 @@ class AgenticChatEventNormalizer
         if (is_array($value)) {
             // Reason is sometimes carried as `request_type` ("handoff_input"
             // in the FoResTCHAT backend) or as `type` on newer agents.
-            if (isset($value['request_type'])) {
-                $reason = (string) $value['request_type'];
-            } elseif (isset($value['requestType'])) {
-                $reason = (string) $value['requestType'];
-            } elseif (isset($value['type']) && is_string($value['type'])) {
-                $reason = (string) $value['type'];
+            // Keep a top-level `reason` from the new outcome shape when set.
+            if ($reason === null) {
+                if (isset($value['request_type'])) {
+                    $reason = (string) $value['request_type'];
+                } elseif (isset($value['requestType'])) {
+                    $reason = (string) $value['requestType'];
+                } elseif (isset($value['type']) && is_string($value['type'])) {
+                    $reason = (string) $value['type'];
+                }
             }
 
             // Human-readable prompt.
@@ -295,10 +397,12 @@ class AgenticChatEventNormalizer
             }
 
             // Response schema (JSON Schema or AG-UI form schema).
-            foreach (['response_schema', 'responseSchema', 'schema'] as $key) {
-                if (isset($value[$key]) && (is_array($value[$key]) || is_string($value[$key]))) {
-                    $responseSchema = $value[$key];
-                    break;
+            if ($responseSchema === null) {
+                foreach (['response_schema', 'responseSchema', 'schema'] as $key) {
+                    if (isset($value[$key]) && (is_array($value[$key]) || is_string($value[$key]))) {
+                        $responseSchema = $value[$key];
+                        break;
+                    }
                 }
             }
 
