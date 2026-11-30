@@ -4,6 +4,20 @@ All notable changes to the **sh-shp-llm_agentic_chat** plugin are documented in 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1]
+
+**Compatibility with agent-framework-ag-ui 1.8 / ag-ui-protocol 0.1.22
+interrupt signalling.**
+
+### Fixed
+- **RUN_FINISHED interrupts on agent-framework-ag-ui 1.8+.** The PHP
+  normaliser now reads both the legacy top-level `interrupt[]` array and
+  the new `outcome.interrupts` envelope (including
+  `metadata.agent_framework.data`). Without that, a pause looked like a
+  completed run, the next user reply went out without a resume payload,
+  and the backend returned
+  `Pending interrupts require a resume entry for every interruptId.`
+
 ## [1.1.0]
 
 **Memory when a conversation ends, an End chat button, and the configure

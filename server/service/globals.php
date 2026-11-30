@@ -23,7 +23,7 @@
 
 define('LLM_AGENTIC_CHAT_PLUGIN_NAME', 'sh-shp-llm_agentic_chat');
 define('LLM_AGENTIC_CHAT_PLUGIN_DB_NAME', 'llm_agentic_chat');
-define('LLM_AGENTIC_CHAT_PLUGIN_VERSION', 'v1.1.0');
+define('LLM_AGENTIC_CHAT_PLUGIN_VERSION', 'v1.1.1');
 
 /* =========================================================================
  * ADMIN PAGE ROUTING
