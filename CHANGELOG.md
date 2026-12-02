@@ -4,6 +4,40 @@ All notable changes to the **sh-shp-llm_agentic_chat** plugin are documented in 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] — WIP
+
+Work in progress. Not released.
+
+### Upgrade notes
+- Requires **sh-shp-llm v1.12.0**. Run `server/db/v1.2.0.sql` after the sh-shp-llm `v1.12.0.sql`,
+  deploy the rebuilt `js/ext/*.umd.js` / `css/ext/*.css`, then clear the SelfHelp cache
+  (**Admin > Cache > Clear all**).
+- Fill the new status texts of each agenticChat section in the participants' languages
+  (defaults are English).
+
+### Added
+- **Translatable status texts:** `agentic_chat_status_typing_label` ("{name} is typing…"),
+  `agentic_chat_status_handoff_label` ("Handing off to {name}"),
+  `agentic_chat_status_responding_label` (screen-reader text of the typing indicator),
+  `agentic_chat_interrupt_label` (title of the reply card) and `agentic_chat_new_messages_label`.
+  `{name}` is the persona name.
+
+### Changed
+- **Errors:** a failed run shows the LLM unavailable message of sh-shp-llm (**LLM Settings >
+  Participant Messages**) in the participant's language instead of the English error text. The
+  backend message is shown under *Technical details* only with the section's debug flag. The input
+  stays usable.
+- **Start-up hidden:** while the chat configures, neither the "Configuring…" status nor an empty
+  bot bubble is shown.
+- **"Case complete." hidden:** the backend's closing marker is no longer shown at the end of the
+  last message (also not while it streams). The thread still closes on it and the memory rules
+  still run.
+
+### Fixed
+- **Handoff status:** after a handoff, the status and the streaming bubble named the previous
+  persona until the new persona's answer was finished. They now show the new persona as soon as it
+  writes.
+
 ## [1.1.1]
 
 **Compatibility with agent-framework-ag-ui 1.8 / ag-ui-protocol 0.1.22
