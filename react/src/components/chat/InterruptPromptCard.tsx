@@ -45,19 +45,8 @@ export interface InterruptPromptCardProps {
    * flow). When omitted, the message body is always shown.
    */
   lastAssistantMessage?: string;
-}
-
-const REASON_LABELS: Record<string, string> = {
-  handoff_input: 'Reply to continue',
-  handoff_to_user: 'Reply to continue',
-  HandoffAgentUserRequest: 'Reply to continue',
-  request_info: 'More information needed',
-  approval: 'Approval needed',
-};
-
-function reasonLabel(reason?: string): string {
-  if (!reason) return 'Waiting for your reply';
-  return REASON_LABELS[reason] ?? reason.replace(/_/g, ' ');
+  /** Card title, the translatable `agentic_chat_interrupt_label` (v1.2.0). */
+  label: string;
 }
 
 /**
@@ -89,6 +78,7 @@ export const InterruptPromptCard: React.FC<InterruptPromptCardProps> = ({
   index,
   total,
   lastAssistantMessage,
+  label,
 }) => {
   const speakerLabel =
     persona?.name
@@ -125,7 +115,7 @@ export const InterruptPromptCard: React.FC<InterruptPromptCardProps> = ({
           <div className="agentic-interrupt-card__author">{speakerLabel}</div>
           <div className="agentic-interrupt-card__reason">
             <i className="fas fa-pause-circle mr-1" aria-hidden="true" />
-            {reasonLabel(interrupt.reason)}
+            {label}
             {typeof index === 'number' && typeof total === 'number' && total > 1 && (
               <span className="agentic-interrupt-card__counter">
                 {' '}({index} of {total})

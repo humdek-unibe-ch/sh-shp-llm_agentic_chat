@@ -5,9 +5,10 @@
  *
  *   1. caseClosed / status === 'completed'  → "Case complete"
  *   2. status === 'error'                   → error label
- *   3. status === 'starting'                → "Configuring…"
- *   4. handoffTargetName (run live)         → "Handing off to X"
- *   5. isStreaming / 'running'              → "X is typing…" / running label
+ *   3. status === 'starting'                → "Configuring…" (ChatShell hides
+ *                                             the badge while starting, v1.2.0)
+ *   4. handoffTargetName (run live)         → labels.handoff ("Handing off to {name}")
+ *   5. isStreaming / 'running'              → labels.typing ("{name} is typing…") / running label
  *   6. status === 'awaiting_input'          → "Waiting for your reply"
  *   7. else                                 → idle label
  *
@@ -35,6 +36,10 @@ export interface RunStatusBadgeProps {
     configuring?: string;
     /** Shown when the agent is paused on a HITL interrupt. */
     awaitingInput?: string;
+    /** "{name} is typing…" ({name} = persona name; translatable, v1.2.0). */
+    typing: string;
+    /** "Handing off to {name}" (translatable, v1.2.0). */
+    handoff: string;
   };
 }
 
@@ -59,10 +64,10 @@ export const RunStatusBadge: React.FC<RunStatusBadgeProps> = ({
     label = labels.configuring || 'Configuring…';
     cssMod = 'configuring';
   } else if (handoffTargetName && (isStreaming || status === 'running')) {
-    label = `Handing off to ${handoffTargetName}`;
+    label = labels.handoff.replace('{name}', handoffTargetName);
     cssMod = 'handoff';
   } else if (isStreaming || status === 'running') {
-    label = activeSpeakerName ? `${activeSpeakerName} is typing…` : labels.running;
+    label = activeSpeakerName ? labels.typing.replace('{name}', activeSpeakerName) : labels.running;
     cssMod = 'running';
   } else if (status === 'awaiting_input') {
     label = labels.awaitingInput || 'Waiting for your reply';
