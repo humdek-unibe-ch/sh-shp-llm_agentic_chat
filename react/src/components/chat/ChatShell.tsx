@@ -115,6 +115,8 @@ const ChatErrorBanner: React.FC<{
 /** Props accepted by the ChatShell presentational component. */
 export interface ChatShellProps {
   labels: AgenticChatLabels;
+  /** Participant locale for message times (v1.2.0). */
+  locale?: string;
   personas: Persona[];
   slotMap: PersonaSlotMap;
   messages: ChatMessage[];
@@ -154,6 +156,7 @@ export interface ChatShellProps {
 
 export const ChatShell: React.FC<ChatShellProps> = ({
   labels,
+  locale,
   personas,
   slotMap,
   messages,
@@ -282,6 +285,7 @@ export const ChatShell: React.FC<ChatShellProps> = ({
           slotMap={slotMap}
           activePersonaKey={activeSpeaker?.key ?? activePersonaKey}
           handoffTargetKey={handoffPersona?.key ?? null}
+          handoffLabel={labels.statusHandoff}
         />
       )}
 
@@ -297,6 +301,7 @@ export const ChatShell: React.FC<ChatShellProps> = ({
           showTyping={!starting}
           typingLabel={labels.statusTyping}
           respondingLabel={labels.statusResponding}
+          locale={locale}
           caseCompleteMarker={caseCompleteMarker}
           endRef={endRef}
           onUnseenChange={setHasUnseen}
@@ -316,6 +321,7 @@ export const ChatShell: React.FC<ChatShellProps> = ({
                   total={pendingInterrupts.length}
                   lastAssistantMessage={lastAssistantMessage}
                   label={labels.interruptLabel}
+                  counterLabel={labels.interruptCounter}
                 />
               );
             })}
@@ -395,6 +401,7 @@ export const ChatShell: React.FC<ChatShellProps> = ({
               speechToTextModel={speechToTextModel}
               sectionId={sectionId}
               controllerUrl={controllerUrl}
+              labels={labels}
             />
           </>
         )}

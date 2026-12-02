@@ -291,6 +291,7 @@ export const AgenticChatApp: React.FC<AgenticChatAppProps> = ({ config }) => {
   return (
     <ChatShell
       labels={config.labels}
+      locale={config.locale}
       personas={config.personas}
       slotMap={config.personaSlotMap}
       messages={messagesHook.messages}
