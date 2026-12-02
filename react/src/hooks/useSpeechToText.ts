@@ -58,6 +58,12 @@ export interface UseSpeechToTextOptions {
   onTranscription: (text: string) => void;
 }
 
+/**
+ * Why voice input failed (v1.2.0): the component shows the matching
+ * translatable label. Details go to the browser console only.
+ */
+export type SpeechError = 'denied' | 'failed';
+
 /** Surface returned by the hook to the calling component. */
 export interface UseSpeechToTextReturn {
   /** True when the browser supports recording AND the feature is enabled. */
@@ -66,8 +72,8 @@ export interface UseSpeechToTextReturn {
   isRecording: boolean;
   /** True between recording stop and transcription completion. */
   isProcessing: boolean;
-  /** Human-readable error or null. */
-  error: string | null;
+  /** Kind of the last failure, or null. */
+  error: SpeechError | null;
   /** Reset the error state. */
   clearError: () => void;
   /** Begin recording (asks for permission on first call). */
@@ -123,7 +129,7 @@ export function useSpeechToText({
 }: UseSpeechToTextOptions): UseSpeechToTextReturn {
   const [isRecording, setIsRecording] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<SpeechError | null>(null);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioStreamRef = useRef<MediaStream | null>(null);
@@ -184,7 +190,7 @@ export function useSpeechToText({
   const processAudioBlob = useCallback(
     async (audioBlob: Blob, mimeType: string) => {
       if (audioBlob.size === 0) {
-        setError('No audio recorded');
+        setError('failed');
         return;
       }
 
@@ -211,15 +217,14 @@ export function useSpeechToText({
           if (text) {
             onTranscriptionRef.current(text);
           }
-        } else if (result.success && !result.text) {
-          setError('No speech detected. Please try again.');
         } else {
-          setError(result.error || 'Speech transcription failed');
+          // No speech detected, or the transcription failed
+          if (!result.success) console.error('Speech transcription failed:', result.error);
+          setError('failed');
         }
       } catch (err: unknown) {
         console.error('Speech processing error:', err);
-        const msg = err instanceof Error ? err.message : 'Unknown error';
-        setError('Speech processing failed: ' + msg);
+        setError('failed');
       } finally {
         setIsProcessing(false);
       }
@@ -294,7 +299,8 @@ export function useSpeechToText({
     try {
       const mimeType = getPreferredAudioMimeType();
       if (!mimeType) {
-        setError('No supported compressed audio format available.');
+        console.error('Speech input: no supported compressed audio format available.');
+        setError('failed');
         return;
       }
 
@@ -333,15 +339,13 @@ export function useSpeechToText({
       }, MAX_RECORDING_DURATION_MS);
     } catch (err: unknown) {
       console.error('Failed to start recording:', err);
-      const msg = err instanceof Error ? err.message : 'Unknown error';
-
-      if (msg.includes('Permission denied') || msg.includes('NotAllowedError')) {
-        setError('Microphone access denied. Please allow microphone access in your browser settings.');
-      } else if (msg.includes('OverconstrainedError')) {
-        setError('Microphone constraints not supported on this device.');
-      } else {
-        setError('Failed to start recording: ' + msg);
-      }
+      const name = err instanceof DOMException ? err.name : '';
+      const msg = err instanceof Error ? err.message : '';
+      setError(
+        name === 'NotAllowedError' || msg.includes('Permission denied') || msg.includes('NotAllowedError')
+          ? 'denied'
+          : 'failed'
+      );
     }
   }, [isAvailable, isRecording, isProcessing, processAudioBlob, startSilenceDetection, stopRecording]);
 
