@@ -55,6 +55,8 @@ export interface MessageListProps {
   /** "{name} is typing…" / "Responding…" for screen readers (translatable). */
   typingLabel: string;
   respondingLabel: string;
+  /** Participant locale for message times (v1.2.0). */
+  locale?: string;
   /** Backend marker that closes the case; cut off the shown text (v1.2.0). */
   caseCompleteMarker: string;
   /** Scroll target at the end of the chat (after the footer). */
@@ -102,6 +104,7 @@ export const MessageList: React.FC<MessageListProps> = ({
   showTyping = true,
   typingLabel,
   respondingLabel,
+  locale,
   caseCompleteMarker,
   endRef,
   onUnseenChange,
@@ -169,7 +172,7 @@ export const MessageList: React.FC<MessageListProps> = ({
         content,
         persona,
         authorName: ctx?.authorName,
-        timestamp: formatTimestamp(msg.created_at),
+        timestamp: formatTimestamp(msg.created_at, locale),
         speakerId: speakerIdOf(msg.role, persona, ctx?.authorName, ctx?.sourceExecutorId),
         // optimistic ids are negative; the server copy replaces the bubble
         // (new key) without the entrance animation
@@ -195,7 +198,7 @@ export const MessageList: React.FC<MessageListProps> = ({
     }
 
     return out;
-  }, [messages, inFlight, autoStartToken, resolveAssistantPersona, caseCompleteMarker]);
+  }, [messages, inFlight, autoStartToken, resolveAssistantPersona, caseCompleteMarker, locale]);
 
   const inflightSignature = inFlight.map((m) => m.text).join('|');
 
@@ -291,12 +294,13 @@ export const MessageList: React.FC<MessageListProps> = ({
   );
 };
 
-function formatTimestamp(iso: string): string | undefined {
+/** Time of a message in the participant's SelfHelp locale (browser default without one). */
+function formatTimestamp(iso: string, locale?: string): string | undefined {
   if (!iso) return undefined;
   try {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return undefined;
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleTimeString(locale ? [locale] : [], { hour: '2-digit', minute: '2-digit' });
   } catch {
     return undefined;
   }
