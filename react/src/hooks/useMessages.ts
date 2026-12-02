@@ -49,6 +49,13 @@ export interface UseMessagesResult {
   handoffTarget: string | null;
 }
 
+/** Events whose author is the agent that is writing now (see handleAgUiEvent). */
+const SPEAKER_CHANGING_EVENTS = new Set<string>([
+  'TEXT_MESSAGE_START',
+  'TEXT_MESSAGE_CONTENT',
+  'TEXT_MESSAGE_CHUNK',
+]);
+
 let optimisticIdCounter = 0;
 function nextOptimisticId(): number {
   // Negative ids so they don't collide with real DB rows.
@@ -173,7 +180,12 @@ export function useMessages(): UseMessagesResult {
         created_at: new Date().toISOString(),
       },
     ]);
-  }, []);
+    // A user message starts a new run: who answers is only known once its
+    // first turn starts (STEP_STARTED). Until then show no name rather than
+    // the last speaker of the previous run.
+    setCurrentPersonaKey(null);
+    setHandoffTarget(null);
+  }, [setCurrentPersonaKey, setHandoffTarget]);
 
   const clear = useCallback(() => {
     setMessages([]);
@@ -186,19 +198,21 @@ export function useMessages(): UseMessagesResult {
   const handleAgUiEvent = useCallback((event: AgUiEvent) => {
     const messageId = getMessageId(event);
     const speaker = speakerFromEvent(event);
-    const isHandoffToolCall =
-      event.type === 'TOOL_CALL_START' && !!extractHandoffTarget(event);
 
-    // If the normaliser has resolved a persona key for the current
-    // speaker, promote it to the global "active" state so the persona
-    // strip and typing indicator follow along — and clear any pending
-    // handoff because the target (or someone) is now actually speaking.
+    // Who is writing changes only on an agent's own text, or on a completed
+    // handoff (the bridge sets `nextSpeakerPersonaKey` on the handoff tool
+    // result and on `handoff_sent`). The persona strip and typing indicator
+    // follow, and any pending handoff is resolved.
     //
-    // A handoff TOOL_CALL_START is explicitly excluded: it is emitted by
-    // the *current* speaker (often the mediator) to announce the NEXT
-    // speaker, so honouring its author here would wrongly keep/clear the
-    // active speaker before the handoff target has spoken.
-    if (speaker.authorPersonaKey && !isHandoffToolCall) {
+    // STEP_STARTED / ACTIVITY_SNAPSHOT are not speaker changes: the backend
+    // relays every message to all agents, so agents that do not write get
+    // steps too. TOOL_CALL_* and TEXT_MESSAGE_END are not either: they
+    // belong to the speaker that is finishing (the mediator's handoff call
+    // comes after it announced the NEXT speaker).
+    if (typeof event.nextSpeakerPersonaKey === 'string' && event.nextSpeakerPersonaKey !== '') {
+      setCurrentPersonaKey(event.nextSpeakerPersonaKey);
+      setHandoffTarget(null);
+    } else if (speaker.authorPersonaKey && SPEAKER_CHANGING_EVENTS.has(event.type)) {
       setCurrentPersonaKey(speaker.authorPersonaKey);
       setHandoffTarget(null);
     }
