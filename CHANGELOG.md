@@ -12,15 +12,24 @@ Work in progress. Not released.
 - Requires **sh-shp-llm v1.12.0**. Run `server/db/v1.2.0.sql` after the sh-shp-llm `v1.12.0.sql`,
   deploy the rebuilt `js/ext/*.umd.js` / `css/ext/*.css`, then clear the SelfHelp cache
   (**Admin > Cache > Clear all**).
-- Fill the new status texts of each agenticChat section in the participants' languages
+- Fill the new texts of each agenticChat section in the participants' languages
   (defaults are English).
 
 ### Added
-- **Translatable status texts:** `agentic_chat_status_typing_label` ("{name} is typing…"),
-  `agentic_chat_status_handoff_label` ("Handing off to {name}"),
-  `agentic_chat_status_responding_label` (screen-reader text of the typing indicator),
-  `agentic_chat_interrupt_label` (title of the reply card) and `agentic_chat_new_messages_label`.
-  `{name}` is the persona name.
+- **Translatable participant texts:** every text a participant sees is now a field of the
+  agenticChat section (before, these were fixed English texts):
+  - status: `agentic_chat_status_typing_label` ("{name} is typing…"),
+    `agentic_chat_status_handoff_label` ("Handing off to {name}"),
+    `agentic_chat_status_responding_label` (screen-reader text of the typing indicator) and
+    `agentic_chat_new_messages_label`; `{name}` is the persona name;
+  - reply card: `agentic_chat_interrupt_label` (title) and `agentic_chat_interrupt_counter_label`
+    ("{index} of {total}" with several cards);
+  - message input: `agentic_chat_voice_start_label`, `agentic_chat_voice_stop_label`,
+    `agentic_chat_voice_transcribing_label` (microphone button), `agentic_chat_voice_error_label`,
+    `agentic_chat_voice_denied_label` (voice input messages), `agentic_chat_clear_label` and
+    `agentic_chat_dismiss_label`.
+- **Message times** follow the participant's SelfHelp language (e.g. 13:41 for de-CH) instead of
+  the browser's language.
 
 ### Changed
 - **Errors:** a failed run shows the LLM unavailable message of sh-shp-llm (**LLM Settings >
@@ -34,9 +43,11 @@ Work in progress. Not released.
   still run.
 
 ### Fixed
-- **Handoff status:** after a handoff, the status and the streaming bubble named the previous
-  persona until the new persona's answer was finished. They now show the new persona as soon as it
-  writes.
+- **Who is writing:** after a handoff, the status, the typing indicator and the streaming bubble
+  named the previous speaker (e.g. "Mediator is typing…" while the next persona was already
+  answering). The name now changes only on a handoff (the handoff target, or the mediator when a
+  persona hands back) or when an agent's text arrives; agents that write nothing in a run are never
+  named. Right after a user message, no name is shown until one of these happens.
 
 ## [1.1.1]
 
