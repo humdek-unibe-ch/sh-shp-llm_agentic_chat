@@ -56,6 +56,18 @@ export interface AgenticChatLabels {
   statusRunning: string;
   statusComplete: string;
   statusError: string;
+  /** v1.2.0: "{name} is typing…" ({name} = persona name). */
+  statusTyping: string;
+  /** v1.2.0: "Handing off to {name}". */
+  statusHandoff: string;
+  /** v1.2.0: screen-reader text of the typing indicator without a known persona. */
+  statusResponding: string;
+  /** v1.2.0: title of the reply card of a pending interrupt. */
+  interruptLabel: string;
+  /** v1.2.0: "New messages" jump button. */
+  newMessagesLabel: string;
+  /** v1.2.0: global LLM unavailable message of sh-shp-llm (participant language). */
+  errorMessage: string;
 }
 
 export interface AgenticChatConfig {
@@ -289,6 +301,8 @@ export interface InFlightMessage extends AssistantSpeakerMetadata {
   isComplete: boolean;
   startedAt: number;
   endedAt?: number;
+  /** v1.2.0: the speaker was guessed (handoff target / last speaker); the first named speaker replaces it. */
+  speakerGuessed?: boolean;
 }
 
 /**
