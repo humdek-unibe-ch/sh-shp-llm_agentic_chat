@@ -6,6 +6,7 @@
 <?php
 require_once __DIR__ . "/../../../../../../component/style/StyleModel.php";
 require_once __DIR__ . "/../../../service/AgenticChatService.php";
+require_once __DIR__ . "/../../../../../sh-shp-llm/server/service/LlmErrorReporter.php";
 
 /**
  * Model for the `agenticChat` CMS style.
@@ -427,6 +428,14 @@ class AgenticChatModel extends StyleModel
             'statusRunning'     => $text('agentic_chat_status_running_label', 'Thinking…'),
             'statusComplete'    => $text('agentic_chat_status_complete_label', 'Case complete'),
             'statusError'       => $text('agentic_chat_status_error_label', 'Error'),
+            // v1.2.0: status texts that were hard-coded in English; {name} = persona name
+            'statusTyping'      => $text('agentic_chat_status_typing_label', '{name} is typing…'),
+            'statusHandoff'     => $text('agentic_chat_status_handoff_label', 'Handing off to {name}'),
+            'statusResponding'  => $text('agentic_chat_status_responding_label', 'Responding…'),
+            'interruptLabel'    => $text('agentic_chat_interrupt_label', 'Reply to continue'),
+            'newMessagesLabel'  => $text('agentic_chat_new_messages_label', 'New messages'),
+            // Global LLM unavailable message of sh-shp-llm (participant language)
+            'errorMessage'      => LlmErrorReporter::userMessage($this->db),
         ];
     }
 
