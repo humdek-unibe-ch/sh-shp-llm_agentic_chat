@@ -85,8 +85,52 @@ function mergeSpeaker(
 export function useMessages(): UseMessagesResult {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inFlight, setInFlight] = useState<InFlightMessage[]>([]);
-  const [currentPersonaKey, setCurrentPersonaKey] = useState<string | null>(null);
-  const [handoffTarget, setHandoffTarget] = useState<string | null>(null);
+  const [currentPersonaKey, setCurrentPersonaKeyState] = useState<string | null>(null);
+  const [handoffTarget, setHandoffTargetState] = useState<string | null>(null);
+  // Latest values for new bubbles, independent of when the stream callback
+  // captured handleAgUiEvent.
+  const currentPersonaKeyRef = useRef<string | null>(null);
+  const handoffTargetRef = useRef<string | null>(null);
+  const setCurrentPersonaKey = useCallback((key: string | null) => {
+    currentPersonaKeyRef.current = key;
+    setCurrentPersonaKeyState(key);
+  }, []);
+  const setHandoffTarget = useCallback((target: string | null) => {
+    handoffTargetRef.current = target;
+    setHandoffTargetState(target);
+  }, []);
+
+  /**
+   * Speaker of a bubble whose events do not name an author yet (v1.2.0):
+   * the pending handoff target (the persona about to speak), else the last
+   * speaker. Before, the last speaker always won, so after a handoff the
+   * new persona's bubble and "X is typing…" named the previous speaker
+   * until the message ended.
+   */
+  const fallbackSpeaker = useCallback((speaker: AssistantSpeakerMetadata): Partial<InFlightMessage> => {
+    if (speaker.authorPersonaKey || speaker.authorName || speaker.sourceExecutorId) return {};
+    if (handoffTargetRef.current) return { authorName: handoffTargetRef.current, speakerGuessed: true };
+    return currentPersonaKeyRef.current
+      ? { authorPersonaKey: currentPersonaKeyRef.current, speakerGuessed: true }
+      : {};
+  }, []);
+
+  /** Speaker metadata arriving later: it replaces a guessed speaker, else it is merged. */
+  const withLateSpeaker = useCallback((buf: InFlightMessage, speaker: AssistantSpeakerMetadata): InFlightMessage => {
+    const named = speaker.authorPersonaKey || speaker.authorName || speaker.sourceExecutorId;
+    if (buf.speakerGuessed && named) {
+      return {
+        ...buf,
+        authorPersonaKey: undefined,
+        authorName: undefined,
+        sourceExecutorId: undefined,
+        authorSlot: undefined,
+        ...mergeSpeaker({}, speaker),
+        speakerGuessed: false,
+      };
+    }
+    return { ...buf, ...mergeSpeaker(buf, speaker) };
+  }, []);
 
   const buffersRef = useRef<Record<string, InFlightMessage>>({});
   const frameRef = useRef<number | null>(null);
@@ -137,7 +181,7 @@ export function useMessages(): UseMessagesResult {
     commitInFlight();
     setCurrentPersonaKey(null);
     setHandoffTarget(null);
-  }, [commitInFlight]);
+  }, [commitInFlight, setCurrentPersonaKey, setHandoffTarget]);
 
   const handleAgUiEvent = useCallback((event: AgUiEvent) => {
     const messageId = getMessageId(event);
@@ -162,8 +206,6 @@ export function useMessages(): UseMessagesResult {
     switch (event.type) {
       case 'TEXT_MESSAGE_START': {
         if (!messageId) return;
-        // A bubble is starting to stream → any pending handoff is resolved.
-        setHandoffTarget(null);
         buffersRef.current[messageId] = {
           id: messageId,
           role: (event.role as InFlightMessage['role']) || 'assistant',
@@ -172,8 +214,11 @@ export function useMessages(): UseMessagesResult {
           startedAt: Date.now(),
           messageId,
           ...speaker,
-          authorPersonaKey: speaker.authorPersonaKey ?? currentPersonaKey ?? undefined,
+          ...fallbackSpeaker(speaker),
         };
+        // A bubble is starting to stream → any pending handoff is resolved
+        // (after the fallback above has used it).
+        setHandoffTarget(null);
         commitInFlight();
         return;
       }
@@ -188,12 +233,12 @@ export function useMessages(): UseMessagesResult {
           startedAt: Date.now(),
           messageId,
           ...speaker,
-          authorPersonaKey: speaker.authorPersonaKey ?? currentPersonaKey ?? undefined,
+          ...fallbackSpeaker(speaker),
         };
         const delta = typeof event.delta === 'string' ? event.delta : '';
         // Late-arriving speaker metadata: some backend variants only
         // name the executor on the first CONTENT event.
-        const next: InFlightMessage = { ...buf, ...mergeSpeaker(buf, speaker), text: buf.text + delta };
+        const next: InFlightMessage = { ...withLateSpeaker(buf, speaker), text: buf.text + delta };
         buffersRef.current[messageId] = next;
         scheduleCommit();
         return;
@@ -240,12 +285,11 @@ export function useMessages(): UseMessagesResult {
           startedAt: Date.now(),
           messageId,
           ...speaker,
-          authorPersonaKey: speaker.authorPersonaKey ?? currentPersonaKey ?? undefined,
+          ...fallbackSpeaker(speaker),
         };
         const delta = typeof event.delta === 'string' ? event.delta : '';
         buffersRef.current[messageId] = {
-          ...buf,
-          ...mergeSpeaker(buf, speaker),
+          ...withLateSpeaker(buf, speaker),
           text: buf.text + delta,
         };
         scheduleCommit();
@@ -282,7 +326,7 @@ export function useMessages(): UseMessagesResult {
       default:
         return;
     }
-  }, [commitInFlight, scheduleCommit, currentPersonaKey]);
+  }, [commitInFlight, scheduleCommit, fallbackSpeaker, withLateSpeaker, setCurrentPersonaKey, setHandoffTarget]);
 
   return {
     messages,
