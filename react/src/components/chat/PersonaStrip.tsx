@@ -7,24 +7,14 @@ import type { Persona, PersonaSlotMap } from '../../types';
 import { indexPersonas } from '../../utils/persona-mapping';
 import { isImageAvatar, resolveAvatarUrl } from '../../utils/avatar';
 
-/**
- * Friendly label for a participant-map slot id. `mediator` is fixed;
- * positional persona slots (`persona_1`, `persona_2`, …) become
- * "Teacher 1", "Teacher 2", … so the strip works for any persona count.
- */
-function slotLabel(slot: string): string {
-  if (slot === 'mediator') return 'Mediator';
-  const m = /^persona_(\d+)$/.exec(slot);
-  if (m) return `Teacher ${m[1]}`;
-  return slot;
-}
-
 export interface PersonaStripProps {
   personas: Persona[];
   slotMap: PersonaSlotMap;
   activePersonaKey: string | null;
   /** Persona key of a pending handoff target (shows a "handing off" hint). */
   handoffTargetKey?: string | null;
+  /** "Handing off to {name}" (translatable), tooltip of the handoff target. */
+  handoffLabel: string;
 }
 
 export const PersonaStrip: React.FC<PersonaStripProps> = ({
@@ -32,6 +22,7 @@ export const PersonaStrip: React.FC<PersonaStripProps> = ({
   slotMap,
   activePersonaKey,
   handoffTargetKey,
+  handoffLabel,
 }) => {
   const byKey = useMemo(() => indexPersonas(personas), [personas]);
 
@@ -53,11 +44,10 @@ export const PersonaStrip: React.FC<PersonaStripProps> = ({
 
   return (
     <div className="agentic-personas" role="list">
-      {slotted.map(({ slot, persona }) => {
+      {slotted.map(({ persona }) => {
         const isActive = activePersonaKey === persona.key;
         const isHandoffTarget = !isActive && handoffTargetKey === persona.key;
         const avatarIsImage = isImageAvatar(persona.avatar);
-        const label = slotLabel(slot);
         const classes = [
           'agentic-personas__item',
           isActive ? 'is-active' : '',
@@ -68,11 +58,7 @@ export const PersonaStrip: React.FC<PersonaStripProps> = ({
             key={persona.key}
             role="listitem"
             className={classes}
-            title={
-              isHandoffTarget
-                ? `Handing off to ${persona.name} — ${label}`
-                : `${persona.name} — ${label}`
-            }
+            title={isHandoffTarget ? handoffLabel.replace('{name}', persona.name) : persona.name}
             style={{ borderColor: persona.color || undefined }}
           >
             <span
