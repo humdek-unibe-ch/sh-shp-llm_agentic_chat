@@ -58,29 +58,33 @@ function humanizeHandoffTarget(raw: string | null): string | null {
 /**
  * Inline error surface shown above the input when a run fails.
  *
+ * The participant sees only the global LLM unavailable message of
+ * sh-shp-llm (`text`, v1.2.0); the raw upstream message is shown in a
+ * "Technical details" drawer only with the section's debug flag.
+ *
  * Some upstream errors are *recoverable only* by starting a new
  * thread - notably OpenAI's "Response with id … not found" 404, which
  * happens when the AG-UI agent's stored `previous_response_id` no
  * longer exists on the OpenAI side (TTL expiry, store=False on a
- * provider, or backend restart between turns). For those cases we
- * promote the alert to a clearer call-to-action with a one-click
- * reset button instead of dumping the raw stack trace at the user.
+ * provider, or backend restart between turns). For those cases the
+ * banner offers a one-click reset button.
  */
 const ChatErrorBanner: React.FC<{
   message: string;
+  text: string;
+  showDetail: boolean;
   showReset: boolean;
   resetLabel: string;
   onReset: () => void;
-}> = ({ message, showReset, resetLabel, onReset }) => {
+}> = ({ message, text, showDetail, showReset, resetLabel, onReset }) => {
   const classified = classifyChatError(message);
   return (
     <div className="agentic-chat__error alert alert-danger py-2 mb-0" role="alert">
       <div className="d-flex align-items-start">
         <i className="fas fa-exclamation-circle mr-2 mt-1" aria-hidden="true" />
         <div className="flex-grow-1">
-          <div className="font-weight-bold">{classified.title}</div>
-          <div className="small">{classified.body}</div>
-          {classified.detail && (
+          <div>{text}</div>
+          {showDetail && classified.detail && (
             <details className="mt-1">
               <summary className="small text-muted" style={{ cursor: 'pointer' }}>
                 Technical details
@@ -133,6 +137,8 @@ export interface ChatShellProps {
   autoStartToken: string;
   /** Normalised pending HITL interrupts — rendered as prompt cards. */
   pendingInterrupts: PendingInterrupt[];
+  /** Backend marker that closes the case; not shown in the messages (v1.2.0). */
+  caseCompleteMarker: string;
 
   /* Speech-to-text wiring (forwarded to MessageInput). */
   enableSpeechToText: boolean;
@@ -167,6 +173,7 @@ export const ChatShell: React.FC<ChatShellProps> = ({
   events,
   autoStartToken,
   pendingInterrupts,
+  caseCompleteMarker,
   enableSpeechToText,
   speechToTextModel,
   sectionId,
@@ -181,18 +188,33 @@ export const ChatShell: React.FC<ChatShellProps> = ({
   const endRef = useRef<HTMLDivElement>(null);
   const [hasUnseen, setHasUnseen] = useState(false);
 
-  // The live run status ("Anja is typing…", "Configuring…", "Handing off
-  // to X") now sits just above the input — close to where the user is
-  // looking — instead of pinned to the header. Terminal/parked states are
-  // already conveyed elsewhere (completion notice, interrupt card, error
-  // banner), so the bottom status only surfaces the in-progress states.
+  // The live run status ("Anja is typing…", "Handing off to X") sits just
+  // above the input — close to where the user is looking — instead of
+  // pinned to the header. Terminal/parked states are already conveyed
+  // elsewhere (completion notice, interrupt card, error banner), so the
+  // bottom status only surfaces the in-progress states. The start-up phase
+  // ("Configuring…") is not shown to participants (v1.2.0).
+  const starting = status === 'starting';
   const showLiveStatus =
-    showRunStatus && !caseClosed && (status === 'starting' || status === 'running' || isStreaming);
+    showRunStatus && !caseClosed && !starting && (status === 'running' || isStreaming);
 
   // Resolve the persona currently streaming and the (optional) pending
   // handoff target so the status badge + persona strip can show
   // "X is typing…" vs "Handing off to Y" distinctly.
-  const activeSpeaker = activePersonaKey ? personasByKey[activePersonaKey] ?? null : null;
+  // The persona of the bubble that is streaming wins (v1.2.0): after a
+  // handoff the new persona's first events may not carry a persona key yet,
+  // and the last known key still names the previous speaker.
+  const streamingPersona = useMemo(() => {
+    for (let i = inFlight.length - 1; i >= 0; i -= 1) {
+      const buf = inFlight[i];
+      if (buf.role !== 'assistant') continue;
+      return (buf.authorPersonaKey ? personasByKey[buf.authorPersonaKey] ?? null : null)
+        ?? findPersonaByAuthor(personas, slotMap, buf.authorName || buf.sourceExecutorId || null);
+    }
+    return null;
+  }, [inFlight, personas, personasByKey, slotMap]);
+  const activeSpeaker = streamingPersona
+    ?? (activePersonaKey ? personasByKey[activePersonaKey] ?? null : null);
   const handoffPersona = useMemo(
     () => findPersonaByAuthor(personas, slotMap, handoffTarget),
     [personas, slotMap, handoffTarget]
@@ -258,7 +280,7 @@ export const ChatShell: React.FC<ChatShellProps> = ({
         <PersonaStrip
           personas={personas}
           slotMap={slotMap}
-          activePersonaKey={activePersonaKey}
+          activePersonaKey={activeSpeaker?.key ?? activePersonaKey}
           handoffTargetKey={handoffPersona?.key ?? null}
         />
       )}
@@ -272,6 +294,10 @@ export const ChatShell: React.FC<ChatShellProps> = ({
           autoStartToken={autoStartToken}
           isStreaming={isStreaming}
           typingPersona={handoffPersona ?? activeSpeaker}
+          showTyping={!starting}
+          typingLabel={labels.statusTyping}
+          respondingLabel={labels.statusResponding}
+          caseCompleteMarker={caseCompleteMarker}
           endRef={endRef}
           onUnseenChange={setHasUnseen}
         />
@@ -289,6 +315,7 @@ export const ChatShell: React.FC<ChatShellProps> = ({
                   index={idx + 1}
                   total={pendingInterrupts.length}
                   lastAssistantMessage={lastAssistantMessage}
+                  label={labels.interruptLabel}
                 />
               );
             })}
@@ -299,6 +326,8 @@ export const ChatShell: React.FC<ChatShellProps> = ({
       {errorMessage && (
         <ChatErrorBanner
           message={errorMessage}
+          text={labels.errorMessage}
+          showDetail={showDebug}
           showReset={showReset}
           resetLabel={labels.resetLabel}
           onReset={onReset}
@@ -315,7 +344,7 @@ export const ChatShell: React.FC<ChatShellProps> = ({
               block: 'end',
             })}
           >
-            <i className="fas fa-arrow-down mr-1" aria-hidden="true" /> New messages
+            <i className="fas fa-arrow-down mr-1" aria-hidden="true" /> {labels.newMessagesLabel}
           </button>
         )}
         {caseClosed ? (
@@ -351,6 +380,8 @@ export const ChatShell: React.FC<ChatShellProps> = ({
                     running: labels.statusRunning,
                     complete: labels.statusComplete,
                     error: labels.statusError,
+                    typing: labels.statusTyping,
+                    handoff: labels.statusHandoff,
                   }}
                 />
               </div>

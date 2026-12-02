@@ -297,6 +297,7 @@ export const AgenticChatApp: React.FC<AgenticChatAppProps> = ({ config }) => {
       inFlight={messagesHook.inFlight}
       activePersonaKey={messagesHook.currentPersonaKey}
       handoffTarget={messagesHook.handoffTarget}
+      caseCompleteMarker={config.caseCompleteMarker}
       status={runStatus.status}
       isStreaming={stream.isStreaming}
       caseClosed={caseClosed}
