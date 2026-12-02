@@ -57,6 +57,31 @@ export function isCaseCompleteText(text: string, marker: string): boolean {
 }
 
 /**
+ * The text a participant sees: without the trailing case-complete marker
+ * (v1.2.0). The backend ends its closing message with "Case complete."; the
+ * plugin still closes the thread on it (isCaseCompleteText() on the stored
+ * text), but it is not shown. While a bubble streams, a last line that is
+ * the start of the marker (at least 4 characters) is hidden too, so the
+ * marker never flashes before it is complete.
+ */
+export function stripCaseCompleteMarker(text: string, marker: string, streaming = false): string {
+  if (!text || !marker) return text;
+  const trimmed = text.replace(/\s+$/, '');
+  const lower = marker.toLowerCase();
+  if (trimmed.toLowerCase().endsWith(lower)) {
+    return trimmed.slice(0, trimmed.length - marker.length).replace(/\s+$/, '');
+  }
+  if (streaming) {
+    const lineStart = trimmed.lastIndexOf('\n') + 1;
+    const lastLine = trimmed.slice(lineStart).trim().toLowerCase();
+    if (lastLine.length >= 4 && lower.startsWith(lastLine)) {
+      return trimmed.slice(0, lineStart).replace(/\s+$/, '');
+    }
+  }
+  return text;
+}
+
+/**
  * Read the strict-AG-UI outcome envelope from a RUN_FINISHED event.
  *
  * The PHP normaliser always sets `outcome` on RUN_FINISHED — either
