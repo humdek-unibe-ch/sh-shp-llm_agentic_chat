@@ -36,6 +36,7 @@ import type {
   PersonaSlotMap,
 } from '../../types';
 import { findPersonaByAuthor, indexPersonas } from '../../utils/persona-mapping';
+import { stripCaseCompleteMarker } from '../../utils/ag-ui-events';
 import { isImageAvatar, resolveAvatarUrl } from '../../utils/avatar';
 import { MessageBubble } from './MessageBubble';
 
@@ -49,6 +50,13 @@ export interface MessageListProps {
   isStreaming?: boolean;
   /** Persona about to speak, shown on the typing indicator. */
   typingPersona?: Persona | null;
+  /** False hides the typing indicator (while the chat starts up; v1.2.0). */
+  showTyping?: boolean;
+  /** "{name} is typing…" / "Responding…" for screen readers (translatable). */
+  typingLabel: string;
+  respondingLabel: string;
+  /** Backend marker that closes the case; cut off the shown text (v1.2.0). */
+  caseCompleteMarker: string;
   /** Scroll target at the end of the chat (after the footer). */
   endRef: React.RefObject<HTMLDivElement>;
   /** Called when new content is (true) / is no longer (false) out of view. */
@@ -91,6 +99,10 @@ export const MessageList: React.FC<MessageListProps> = ({
   autoStartToken,
   isStreaming = false,
   typingPersona = null,
+  showTyping = true,
+  typingLabel,
+  respondingLabel,
+  caseCompleteMarker,
   endRef,
   onUnseenChange,
 }) => {
@@ -111,7 +123,7 @@ export const MessageList: React.FC<MessageListProps> = ({
   // Show the bottom typing indicator while the stream is open AND no
   // assistant buffer has started yet (so the user has nothing visible).
   const hasInFlightAssistant = inFlight.some((b) => b.role === 'assistant');
-  const showTypingIndicator = isStreaming && !hasInFlightAssistant;
+  const showTypingIndicator = showTyping && isStreaming && !hasInFlightAssistant;
 
   const resolveAssistantPersona = useCallback(
     (
@@ -137,7 +149,10 @@ export const MessageList: React.FC<MessageListProps> = ({
 
     for (const msg of messages) {
       if (msg.role === 'user' && msg.content.trim() === autoStartToken) continue;
-      if (msg.content.trim().length === 0) continue;
+      const content = msg.role === 'assistant'
+        ? stripCaseCompleteMarker(msg.content, caseCompleteMarker)
+        : msg.content;
+      if (content.trim().length === 0) continue;
       const ctx = msg.context as (AssistantSpeakerMetadata & Record<string, unknown>) | null;
       let persona: Persona | null = null;
       if (msg.role === 'assistant' && ctx) {
@@ -151,7 +166,7 @@ export const MessageList: React.FC<MessageListProps> = ({
       out.push({
         key,
         role: msg.role,
-        content: msg.content,
+        content,
         persona,
         authorName: ctx?.authorName,
         timestamp: formatTimestamp(msg.created_at),
@@ -171,7 +186,7 @@ export const MessageList: React.FC<MessageListProps> = ({
       out.push({
         key,
         role: buf.role,
-        content: buf.text,
+        content: buf.role === 'user' ? buf.text : stripCaseCompleteMarker(buf.text, caseCompleteMarker, true),
         persona,
         authorName: buf.authorName,
         isStreaming: true,
@@ -180,7 +195,7 @@ export const MessageList: React.FC<MessageListProps> = ({
     }
 
     return out;
-  }, [messages, inFlight, autoStartToken, resolveAssistantPersona]);
+  }, [messages, inFlight, autoStartToken, resolveAssistantPersona, caseCompleteMarker]);
 
   const inflightSignature = inFlight.map((m) => m.text).join('|');
 
@@ -267,7 +282,7 @@ export const MessageList: React.FC<MessageListProps> = ({
             <span className="agentic-typing__dot" />
             <span className="agentic-typing__dot" />
             <span className="sr-only">
-              {typingPersona?.name ? `${typingPersona.name} is typing…` : 'Responding…'}
+              {typingPersona?.name ? typingLabel.replace('{name}', typingPersona.name) : respondingLabel}
             </span>
           </div>
         </div>
