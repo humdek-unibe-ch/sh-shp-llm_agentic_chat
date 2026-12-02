@@ -393,6 +393,9 @@ class AgenticChatModel extends StyleModel
             'enableSpeechToText' => $this->isSpeechToTextEnabled(),
             'speechToTextModel'  => $this->getSpeechToTextModel(),
             'labels'             => $this->getLabels(),
+            // Participant locale (e.g. "de-CH") for message times; the browser's own
+            // language can differ from the SelfHelp language.
+            'locale'             => str_replace('_', '-', (string) ($_SESSION['user_language_locale'] ?? '')),
             'backendInfo'        => [
                 'baseUrl'     => $globalConfig['backend_url'],
                 'reflectPath' => $globalConfig['reflect_path'],
@@ -434,6 +437,15 @@ class AgenticChatModel extends StyleModel
             'statusResponding'  => $text('agentic_chat_status_responding_label', 'Responding…'),
             'interruptLabel'    => $text('agentic_chat_interrupt_label', 'Reply to continue'),
             'newMessagesLabel'  => $text('agentic_chat_new_messages_label', 'New messages'),
+            // v1.2.0: message input and reply card texts; {index}/{total} = card position
+            'voiceStart'        => $text('agentic_chat_voice_start_label', 'Start voice input'),
+            'voiceStop'         => $text('agentic_chat_voice_stop_label', 'Stop recording'),
+            'voiceTranscribing' => $text('agentic_chat_voice_transcribing_label', 'Transcribing…'),
+            'voiceError'        => $text('agentic_chat_voice_error_label', 'Voice input did not work. Please try again or type your message.'),
+            'voiceDenied'       => $text('agentic_chat_voice_denied_label', 'Microphone access denied. Please allow microphone access in your browser settings.'),
+            'clearLabel'        => $text('agentic_chat_clear_label', 'Clear message'),
+            'dismissLabel'      => $text('agentic_chat_dismiss_label', 'Dismiss'),
+            'interruptCounter'  => $text('agentic_chat_interrupt_counter_label', '{index} of {total}'),
             // Global LLM unavailable message of sh-shp-llm (participant language)
             'errorMessage'      => LlmErrorReporter::userMessage($this->db),
         ];
