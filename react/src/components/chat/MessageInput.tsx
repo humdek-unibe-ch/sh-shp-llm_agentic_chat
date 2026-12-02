@@ -18,6 +18,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useSpeechToText } from '../../hooks/useSpeechToText';
+import type { AgenticChatLabels } from '../../types';
 
 /** Maximum number of characters accepted in a single message. */
 const MAX_MESSAGE_LENGTH = 4000;
@@ -38,6 +39,9 @@ export interface MessageInputProps {
   sectionId: number;
   /** Same-origin URL used to upload the recorded audio. */
   controllerUrl: string;
+  /** Translatable texts of the input (v1.2.0). */
+  labels: Pick<AgenticChatLabels,
+    'voiceStart' | 'voiceStop' | 'voiceTranscribing' | 'voiceError' | 'voiceDenied' | 'clearLabel' | 'dismissLabel'>;
 }
 
 /**
@@ -53,6 +57,7 @@ export const MessageInput: React.FC<MessageInputProps> = ({
   speechToTextModel = '',
   sectionId,
   controllerUrl,
+  labels,
 }) => {
   const [text, setText] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -158,11 +163,13 @@ export const MessageInput: React.FC<MessageInputProps> = ({
       {speech.error && (
         <div className="agentic-input__alert alert alert-warning py-1 px-2 mb-1 d-flex align-items-center">
           <i className="fas fa-microphone-slash mr-2" aria-hidden="true" />
-          <span className="flex-grow-1 small">{speech.error}</span>
+          <span className="flex-grow-1 small">
+            {speech.error === 'denied' ? labels.voiceDenied : labels.voiceError}
+          </span>
           <button
             type="button"
             className="close"
-            aria-label="Dismiss"
+            aria-label={labels.dismissLabel}
             onClick={speech.clearError}
           >
             <span aria-hidden="true">&times;</span>
@@ -193,10 +200,10 @@ export const MessageInput: React.FC<MessageInputProps> = ({
                 disabled={disabled || speech.isProcessing}
                 title={
                   speech.isRecording
-                    ? 'Stop recording'
+                    ? labels.voiceStop
                     : speech.isProcessing
-                      ? 'Transcribing…'
-                      : 'Start voice input'
+                      ? labels.voiceTranscribing
+                      : labels.voiceStart
                 }
                 aria-pressed={speech.isRecording}
               >
@@ -221,7 +228,8 @@ export const MessageInput: React.FC<MessageInputProps> = ({
               className="btn btn-sm btn-outline-secondary agentic-input__btn"
               onClick={clear}
               disabled={disabled || text.length === 0}
-              title="Clear message"
+              title={labels.clearLabel}
+              aria-label={labels.clearLabel}
             >
               <i className="fas fa-times" aria-hidden="true" />
             </button>
