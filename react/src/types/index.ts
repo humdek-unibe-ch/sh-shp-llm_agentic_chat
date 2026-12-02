@@ -68,9 +68,23 @@ export interface AgenticChatLabels {
   newMessagesLabel: string;
   /** v1.2.0: global LLM unavailable message of sh-shp-llm (participant language). */
   errorMessage: string;
+  /** v1.2.0: tooltips of the voice input button. */
+  voiceStart: string;
+  voiceStop: string;
+  voiceTranscribing: string;
+  /** v1.2.0: voice input messages above the input (failed / microphone not allowed). */
+  voiceError: string;
+  voiceDenied: string;
+  /** v1.2.0: tooltip of the clear button, screen-reader text of the close button. */
+  clearLabel: string;
+  dismissLabel: string;
+  /** v1.2.0: reply card counter, "{index} of {total}". */
+  interruptCounter: string;
 }
 
 export interface AgenticChatConfig {
+  /** v1.2.0: participant locale (e.g. "de-CH") for dates and times; empty = browser default. */
+  locale?: string;
   userId: number | null;
   sectionId: number;
   baseUrl: string;
@@ -276,6 +290,12 @@ export interface AgUiEvent {
   /** CUSTOM events. */
   name?: string;
   value?: unknown;
+  /**
+   * Set by the PHP bridge on a completed handoff (handoff tool result or
+   * CUSTOM `handoff_sent`): the persona that writes next.
+   */
+  nextSpeakerPersonaKey?: string;
+  nextSpeakerName?: string;
   /** MESSAGES_SNAPSHOT. */
   messages?: unknown[];
   /** RUN_FINISHED — strict AG-UI outcome envelope. */
