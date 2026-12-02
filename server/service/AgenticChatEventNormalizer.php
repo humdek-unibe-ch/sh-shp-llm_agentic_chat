@@ -120,6 +120,23 @@ class AgenticChatEventNormalizer
     private $currentExecutorId = null;
 
     /**
+     * True once a handoff named the speaker in this stream. From then on
+     * STEP_STARTED / ACTIVITY_SNAPSHOT no longer move `currentExecutorId`:
+     * the backend relays every message to all agents, so agents that do not
+     * write get steps too, and they would take over the text attribution.
+     *
+     * @var bool
+     */
+    private $speakerPinned = false;
+
+    /**
+     * Open `handoff_to_<executor>` tool calls: tool call id → target executor.
+     *
+     * @var array<string, string>
+     */
+    private $handoffToolTargets = [];
+
+    /**
      * Normalise a single decoded AG-UI event.
      *
      * @param array $event Decoded SSE event from the backend.
@@ -130,10 +147,8 @@ class AgenticChatEventNormalizer
      */
     public function normalizeEvent(array $event, array $slotMap = [])
     {
-        // Track the current executor BEFORE we resolve speakers so the
-        // STEP_STARTED event itself also carries the resolved metadata
-        // (useful for the debug surface) and subsequent events inside
-        // the same step inherit it as a fallback.
+        // Track the current executor BEFORE we resolve speakers so
+        // subsequent events inside the same step inherit it as a fallback.
         $this->updateCurrentExecutor($event);
 
         $type = isset($event['type']) ? (string) $event['type'] : '';
@@ -154,6 +169,20 @@ class AgenticChatEventNormalizer
             }
             if ($speaker['personaKey'] !== null) {
                 $out['authorPersonaKey'] = $speaker['personaKey'];
+            }
+        }
+
+        // Who writes next is only known from a handoff: the result of a
+        // `handoff_to_<x>` tool call, or `handoff_sent` (a persona handing
+        // back to the mediator). A STEP_STARTED is not a speaker change.
+        $next = $this->handoffTarget($event, $type);
+        if ($next !== null) {
+            $this->currentExecutorId = $next;
+            $this->speakerPinned = true;
+            $slot = $this->executorToSlotKey($next);
+            $out['nextSpeakerName'] = $next;
+            if ($slot !== null && isset($slotMap[$slot])) {
+                $out['nextSpeakerPersonaKey'] = (string) $slotMap[$slot];
             }
         }
 
@@ -743,6 +772,9 @@ class AgenticChatEventNormalizer
      */
     private function updateCurrentExecutor(array $event)
     {
+        if ($this->speakerPinned) {
+            return;
+        }
         $type = isset($event['type']) ? (string) $event['type'] : '';
 
         if ($type === 'STEP_STARTED') {
@@ -766,6 +798,40 @@ class AgenticChatEventNormalizer
                 }
             }
         }
+    }
+
+    /**
+     * The executor a handoff passes the turn to, or null.
+     *
+     * Records `handoff_to_<executor>` TOOL_CALL_START ids and resolves them on
+     * their TOOL_CALL_RESULT; also reads the CUSTOM `handoff_sent` event
+     * (value `{ source, target }`), which the backend emits when a persona
+     * hands back to the mediator without a tool call.
+     *
+     * @param array $event
+     * @param string $type
+     * @return string|null
+     */
+    private function handoffTarget(array $event, $type)
+    {
+        $id = $event['tool_call_id'] ?? $event['toolCallId'] ?? null;
+        if ($type === 'TOOL_CALL_START') {
+            $name = $event['tool_call_name'] ?? $event['toolCallName'] ?? null;
+            if (is_string($id) && is_string($name) && strpos($name, 'handoff_to_') === 0) {
+                $this->handoffToolTargets[$id] = substr($name, strlen('handoff_to_'));
+            }
+            return null;
+        }
+
+        $target = null;
+        if ($type === 'TOOL_CALL_RESULT' && is_string($id) && isset($this->handoffToolTargets[$id])) {
+            $target = $this->handoffToolTargets[$id];
+            unset($this->handoffToolTargets[$id]);
+        } elseif ($type === 'CUSTOM' && ($event['name'] ?? null) === 'handoff_sent') {
+            $value = $event['value'] ?? null;
+            $target = is_array($value) ? ($value['target'] ?? $value['target_id'] ?? null) : null;
+        }
+        return (is_string($target) && $this->isKnownExecutor($target)) ? $target : null;
     }
 
     /**
