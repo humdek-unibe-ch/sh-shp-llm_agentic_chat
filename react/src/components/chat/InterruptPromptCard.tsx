@@ -47,6 +47,8 @@ export interface InterruptPromptCardProps {
   lastAssistantMessage?: string;
   /** Card title, the translatable `agentic_chat_interrupt_label` (v1.2.0). */
   label: string;
+  /** Counter with several cards, "{index} of {total}" (translatable, v1.2.0). */
+  counterLabel: string;
 }
 
 /**
@@ -79,12 +81,13 @@ export const InterruptPromptCard: React.FC<InterruptPromptCardProps> = ({
   total,
   lastAssistantMessage,
   label,
+  counterLabel,
 }) => {
   const speakerLabel =
     persona?.name
     || interrupt.authorName
     || interrupt.sourceExecutorId
-    || 'Assistant';
+    || '';
   const avatarIsImage = isImageAvatar(persona?.avatar);
   const rawMessage = interrupt.message?.trim() || '';
   // Suppress the body when it duplicates the assistant bubble above
@@ -97,7 +100,7 @@ export const InterruptPromptCard: React.FC<InterruptPromptCardProps> = ({
     <div
       className="agentic-interrupt-card"
       role="region"
-      aria-label={`Pending interrupt from ${speakerLabel}`}
+      aria-label={speakerLabel ? `${label}: ${speakerLabel}` : label}
     >
       <div className="agentic-interrupt-card__header">
         <div
@@ -118,7 +121,7 @@ export const InterruptPromptCard: React.FC<InterruptPromptCardProps> = ({
             {label}
             {typeof index === 'number' && typeof total === 'number' && total > 1 && (
               <span className="agentic-interrupt-card__counter">
-                {' '}({index} of {total})
+                {' '}({counterLabel.replace('{index}', String(index)).replace('{total}', String(total))})
               </span>
             )}
           </div>
